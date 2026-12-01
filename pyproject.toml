@@ -50,7 +50,7 @@ dependencies = [
 
     # For dhnx, GitHub repository
     "dhnx @ https://github.com/oemof/DHNx/archive/dev.tar.gz",
-    "oemof.solph==0.6.4",  # Included in dhnx (only fixed temporarily, see https://github.com/oemof/DHNx/pull/196)
+    "oemof.solph==0.6.7",  # Included in dhnx (only fixed temporarily, see https://github.com/oemof/DHNx/pull/196)
     # Use custom fork of pandapipes that is compatible with pandas 3.*
     "pandapipes @ https://github.com/jnettels/pandapipes/archive/dev_jnettels.tar.gz",
     # Use lpagg with the 'demandlib' extra
