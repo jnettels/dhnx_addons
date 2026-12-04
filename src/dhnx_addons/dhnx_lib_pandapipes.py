@@ -740,8 +740,8 @@ def pp_setup_net(
         text_k=ext_temp,
         loss_coefficient=pipes["zeta"],
         # name=pipes[idx_name],
-        sections=(pipes.length.div(pipe_section_length)
-                  .round(0).clip(lower=1).astype(int)),
+        # sections=(pipes.length.div(pipe_section_length)
+        #           .round(0).clip(lower=1).astype(int)),
         flow_direction='forward',
     )
 
@@ -765,8 +765,10 @@ def pp_setup_net(
             text_k=ext_temp,
             loss_coefficient=pipes["zeta"],
             # name=pipes[idx_name],
-            sections=(pipes.length.div(pipe_section_length)
-                      .round(0).clip(lower=1).astype(int)),
+            # TODO: Using sections results in incorrect values
+            # for "delta_p_friction_Pa/m"
+            # sections=(pipes.length.div(pipe_section_length)
+            #           .round(0).clip(lower=1).astype(int)),
             flow_direction='return',
         )
 
