@@ -134,6 +134,7 @@ Funktion_ID,Funktion_txt,WG/NWG,Typ_BDEW_th,Typ_BDEW_el
 3211,"Sport-, Turnhalle",NWG,GKO,G2
 3212,Gebäude zum Sportplatz,NWG,GKO,G2
 3221,Hallenbad,NWG,GBH,G2
+3240,"Gebäude für Kurbetrieb",NWG,GBH,G0
 3260,Gebäude im Zoo,NWG,GMF,G1
 3270,Gebäude im botanischen Garten,NWG,GGB,G3
 3281,Schutzhütte,NWG,GHD,G0
