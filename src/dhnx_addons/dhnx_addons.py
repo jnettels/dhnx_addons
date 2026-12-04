@@ -225,6 +225,7 @@ except ImportError as e:
                    "'conda install contextily -c conda-forge'")
 try:
     import osmnx as ox
+    ox.settings.http_user_agent = "dhnx_addons"
 except ImportError as e:
     logger.exception(e)
     logger.warning("Optional dependency 'osmnx' can be installed with "
