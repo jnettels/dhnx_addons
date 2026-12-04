@@ -65,13 +65,13 @@ class AlkisDownloader:
 
     def read_file_alkis_gpkg(self, layer=None):
         if not os.path.exists(self.file_alkis_gpkg):
-            self.alkis_save_geopackage(self)
+            self.alkis_save_geopackage()
 
         return gpd.read_file(self.file_alkis_gpkg, layer=layer)
 
     def read_file_lod2_gpkg(self):
         if not os.path.exists(self.file_lod2_gpkg):
-            self.lod2_save_geopackage(self)
+            self.lod2_save_geopackage()
 
         return gpd.read_file(self.file_lod2_gpkg)
 
@@ -92,14 +92,16 @@ class AlkisDownloader:
         return self.file_lod2_gpkg
 
     def alkis_save_layer(self, layer, **kwargs):
-        gdf_lod2 = pd.concat(
-            [
-                dhnx_addons.load_xml_geodata(
+        gdf_lod2_list = []
+        for path in self.files_alkis:
+            try:
+                gdf = dhnx_addons.load_xml_geodata(
                     path, crs="EPSG:25832", layer=layer
                 )
-                for path in self.files_alkis
-            ]
-        )
+                gdf_lod2_list.append(gdf)
+            except ValueError:
+                pass
+        gdf_lod2 = pd.concat(gdf_lod2_list)
 
         dhnx_addons.save_geopackage(
             gdf_lod2, self.file_alkis_gpkg, layer=layer, **kwargs
@@ -158,6 +160,8 @@ class AlkisDownloader:
             col_link = "data_link"
         elif "link_data" in intersecting.columns:
             col_link = "link_data"
+        elif "LINK_DATA" in intersecting.columns:
+            col_link = "LINK_DATA"
         else:
             raise ValueError("No data link column found")
 
