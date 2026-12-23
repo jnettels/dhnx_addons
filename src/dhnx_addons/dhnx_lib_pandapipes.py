@@ -951,7 +951,17 @@ def pp_merge_results(
 
 def pp_plot_results(pipes, consumers, producers, forks, forks_p_min,
                     forks_t_min, direction, elevation_col, show_plot,
-                    save_plot, save_path, save_gis_ext):
+                    save_plot, save_path, save_gis_ext, **kwargs):
+    # Common plot settings
+    kwargs.update(
+        show_plot=show_plot,
+        dpi=300,
+        set_axis_off=True,
+        plot_basemap=True,
+        provider='vector.openstreetmap.org/shortbread_v1.graybeard',
+        # provider='vector.openstreetmap.org/shortbread_v1.colorful',
+        style_scale_size=1,
+        )
 
     # Plot the results of pandapipes simulation
     if show_plot or save_plot:
@@ -967,7 +977,7 @@ def pp_plot_results(pipes, consumers, producers, forks, forks_p_min,
                  pd.concat([forks, consumers, producers]),
                  ],
                 plt_kwargs=[
-                    dict(label="Heating grid", color='red', zorder=0),
+                    dict(label="Heating grid", color='red', zorder=1),
                     dict(
                         column=elevation_col,
                         legend=True,
@@ -975,9 +985,8 @@ def pp_plot_results(pipes, consumers, producers, forks, forks_p_min,
                     ),
                 ],
                 title="Elevation data of heating grid junction points",
-                set_axis_off=True,
-                show_plot=show_plot,
                 save_path=save_path_plots,
+                **kwargs,
             )
 
         for direction_used in pipes.index.unique('flow_direction'):
@@ -1007,10 +1016,8 @@ def pp_plot_results(pipes, consumers, producers, forks, forks_p_min,
                             ],
                 # plot_basemap=True,
                 title=f'Pressure distribution ({direction_used})',
-                set_axis_off=True,
-                dpi=300,
-                show_plot=show_plot,
                 save_path=save_path_plots,
+                **kwargs,
                 )
 
             # Plot pressure loss per pipes segment
@@ -1033,10 +1040,8 @@ def pp_plot_results(pipes, consumers, producers, forks, forks_p_min,
                             ],
                 # plot_basemap=True,
                 title=f'Pressure loss ({direction_used})',
-                set_axis_off=True,
-                dpi=300,
-                show_plot=show_plot,
                 save_path=save_path_plots,
+                **kwargs,
                 )
 
             # Plot temperature of pipes' ending nodes
@@ -1063,10 +1068,8 @@ def pp_plot_results(pipes, consumers, producers, forks, forks_p_min,
                             ],
                 # plot_basemap=True,
                 title=f'Temperature distribution ({direction_used})',
-                set_axis_off=True,
-                dpi=300,
-                show_plot=show_plot,
                 save_path=save_path_plots,
+                **kwargs,
                 )
 
             # Plot volume flow rate per pipe segment
@@ -1089,10 +1092,8 @@ def pp_plot_results(pipes, consumers, producers, forks, forks_p_min,
                             ],
                 # plot_basemap=True,
                 title=f'Flow rate distribution ({direction_used})',
-                set_axis_off=True,
-                dpi=300,
-                show_plot=show_plot,
                 save_path=save_path_plots,
+                **kwargs,
                 )
 
             # Plot volume flow velocity per pipe segment
@@ -1115,10 +1116,8 @@ def pp_plot_results(pipes, consumers, producers, forks, forks_p_min,
                             ],
                 # plot_basemap=True,
                 title=f'Velocity distribution ({direction_used})',
-                set_axis_off=True,
-                dpi=300,
-                show_plot=show_plot,
                 save_path=save_path_plots,
+                **kwargs,
                 )
 
             # Find and plot pressure along shorest path from start to point with
@@ -1142,9 +1141,8 @@ def pp_plot_results(pipes, consumers, producers, forks, forks_p_min,
                         dict(column='p_to_bar', legend=True, cmap='viridis',
                              legend_kwds=dict(label='Pressure [bar]')),],
                     title=f'Pressure distribution to point of minimum pressure ({direction_used})',
-                    set_axis_off=True,
-                    show_plot=show_plot,
                     save_path=save_path_plots,
+                    **kwargs,
                     )
 
     if direction == 'circular':

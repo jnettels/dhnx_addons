@@ -4115,6 +4115,9 @@ def add_basemap(ax, crs, provider='OSM', **kwargs):
         if 'basisvisualisierung.niedersachsen' in provider:
             custom_basemaps.add_custom_vector_basemap(
                 ax=ax, source=source, crs=crs, **kwargs)
+        elif 'vector.openstreetmap.org/shortbread' in provider:
+            custom_basemaps.add_custom_vector_basemap(
+                ax=ax, source=source, crs=crs, **kwargs)
         elif '/wms' in provider:
             custom_basemaps.add_custom_wms_basemap(
                 ax=ax, source=source, crs=crs, **kwargs)
@@ -4611,7 +4614,8 @@ def plot_geometries(
             save_kwargs[arg] = fig_kwargs.pop(arg)
     for arg in ["zoom", "headers", "attribution", "attribution_size",
                 "resampling", "zoom_adjust", "enabled_layer_types",
-                "style_override", "wms_layer", "wms_resolution"]:
+                "style_scale_size", "style_override", "wms_layer",
+                "wms_resolution"]:
         if arg in fig_kwargs.keys():
             basemap_kwargs[arg] = fig_kwargs.pop(arg)
 
@@ -5244,10 +5248,14 @@ def dhnx_run(gdf_lines_streets, gdf_poly_gen, gdf_poly_houses,
                         dict(label='Producer'),
                         dict(column='DN', linewidth=2, legend=True,
                              label='Pipelines', legend_kwds={'label': 'DN'})],
-            plot_basemap=True,
             title='Invested pipelines',
             set_axis_off=True,
-            dpi=300)
+            dpi=300,
+            plot_basemap=True,
+            provider='vector.openstreetmap.org/shortbread_v1.graybeard',
+            # provider='vector.openstreetmap.org/shortbread_v1.colorful',
+            style_scale_size=1,
+            )
 
     # Export results
     gdf_pipes = gdf_pipes[gdf_pipes['DN'] > 0]  # Keep only DN>0 in output

@@ -47,6 +47,7 @@ dependencies = [
     "mapbox_vector_tile",
     "vt2geojson",
     "owslib",
+    "requests_cache",
 
     # For dhnx, GitHub repository
     "dhnx @ https://github.com/oemof/DHNx/archive/dev.tar.gz",

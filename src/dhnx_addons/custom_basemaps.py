@@ -13,8 +13,10 @@ Designed to downlaod and plot raster images from specific WMS providers.
 
 2. Custom Vector Basemap
 
-Currently is adapted to https://basisvisualisierung.niedersachsen.de
-and the styles it provides.
+Currently implemented:
+
+ - https://basisvisualisierung.niedersachsen.de
+ - https://vector.openstreetmap.org
 
 Downloads the map elements as vector data and then plots the 'fill' and 'line'
 elements (background, buildings, streets, ...) with matplotlib. This allows
@@ -23,12 +25,17 @@ properly supported.
 
 """
 
+import os
+import re
 import geopandas as gpd
 import logging
 import matplotlib
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import requests
+import requests_cache
+from platformdirs import user_cache_dir
 
 logger = logging.getLogger(__name__)  # Create a logger for this module
 
@@ -54,6 +61,17 @@ except ImportError as e:
         "required for a custom base map"
     )
 
+_session = requests_cache.CachedSession(
+    cache_name=os.path.join(user_cache_dir("dhnx_addons"), "custom_basemaps"),
+    use_cache_dir=True,
+    backend="sqlite",
+    expire_after=pd.Timedelta(days=30),
+    allowable_codes=[200,],
+)
+
+_session.headers.update({
+    "User-Agent": "dhnx_addons",
+})
 
 def add_custom_wms_basemap(
     ax,
@@ -129,8 +147,8 @@ def add_custom_vector_basemap(
     crs,
     zoom="auto",
     zoom_adjust=None,
-    enabled_layer_types=["fill", "line"],
-    attribution="© GeoBasis-DE / BKG CC BY 4.0",
+    enabled_layer_types=["fill", "line", "background"],
+    attribution=None,
     attribution_size=8,
     style_scale_size=1 / 6,
     style_override=None,
@@ -141,31 +159,44 @@ def add_custom_vector_basemap(
     w, e, s, n = contextily.plotting._reproj_bb(
         xmin, xmax, ymin, ymax, crs, "EPSG:4326"
     )
-
     auto_zoom = zoom == "auto"
     if auto_zoom:
         zoom = contextily.tile._calculate_zoom(w, s, e, n)
-        print(zoom)
     if zoom_adjust:
         zoom += zoom_adjust
 
     basemap_gdfs = get_basemap_gdfs_from_vectortiles(
-        ax, crs, zoom=zoom, **kwargs
+        ax, crs, source, zoom=zoom, **kwargs
     )
+    logger.debug(f"Zoom level: {zoom}")
 
     # Load style
     style_src = source.split(".")[-1]  # color, classic, greyscale, ...
-    # https://basisvisualisierung.niedersachsen.de/services/basiskarte/styles/vt-style-color.json
-    # https://basisvisualisierung.niedersachsen.de/services/basiskarte/styles/vt-style-classic.json
 
-    style_url = (
-        "https://basisvisualisierung.niedersachsen.de/services/"
-        f"basiskarte/styles/vt-style-{style_src}.json"
-    )
-    style_response = requests.get(style_url)
+    if 'basisvisualisierung.niedersachsen' in source:
+        # https://basisvisualisierung.niedersachsen.de/services/basiskarte/styles/vt-style-color.json
+        # https://basisvisualisierung.niedersachsen.de/services/basiskarte/styles/vt-style-classic.json
+        style_url = (
+            "https://basisvisualisierung.niedersachsen.de/services/"
+            f"basiskarte/styles/vt-style-{style_src}.json"
+        )
+        if attribution is None:
+            attribution = "© GeoBasis-DE / BKG CC BY 4.0"
+    elif 'vector.openstreetmap.org/shortbread' in source:
+        # https://vector.openstreetmap.org/styles/shortbread/colorful.json
+        # https://vector.openstreetmap.org/styles/shortbread/graybeard.json
+        style_url = (
+            "https://vector.openstreetmap.org/styles/shortbread/"
+            f"{style_src}.json"
+        )
+        if attribution is None:
+            attribution = "© OpenStreetMap Contributors"
+    else:
+        raise ValueError(f"Unkown vector tile source {source}")
+
+    style_response = _session.get(style_url)
     style = style_response.json()
     # Plot layers according to style
-    # breakpoint()
     for layer in style["layers"]:
         layer_id = layer.get("id")
         layer_type = layer.get("type")
@@ -183,11 +214,13 @@ def add_custom_vector_basemap(
             continue
 
         source_layer = layer.get("source-layer")
-        if source_layer not in basemap_gdfs.index.unique("layer"):
-            # print(f"Skip {_id} (missing from geodata")
-            continue
 
-        gdf = basemap_gdfs.xs(source_layer, level="layer")
+        if source_layer is not None:
+            if source_layer not in basemap_gdfs.index.unique("layer"):
+                # print(f"Skip {_id} (missing from geodata")
+                continue
+
+            gdf = basemap_gdfs.xs(source_layer, level="layer")
 
         class_filter = layer.get("filter")
         if class_filter:
@@ -196,12 +229,26 @@ def add_custom_vector_basemap(
         paint = layer.get("paint", {})
         layout = layer.get("layout", {})
 
-        if layer_type == "fill":
+        if layer_type == "background":
+            color = evaluate_style_value(
+                paint.get("background-color", None), zoom
+            )
+            if color is not None:
+                # ax.set_facecolor(color)  # Disappears with ax.set_axis_off()
+                ax.add_patch(plt.Rectangle((xmin, ymin), xmax-xmin, ymax-ymin,
+                                           color=color, zorder=-99))
+        elif layer_type == "fill":
             color = evaluate_style_value(
                 paint.get("fill-color", "#cccccc"), zoom
             )
 
             alpha = evaluate_style_value(paint.get("fill-opacity", 1), zoom)
+            # 'color' may already contain alpha value
+            if len(color) == 4:
+                # For openstreetmap, I think color[3] contains the target
+                # alpha, which is often scaled depending on zoom level.
+                # Therefore, multiply both alpha values
+                alpha = alpha * color[3]
 
             # if isinstance(color, dict):
             #     try:
@@ -311,11 +358,25 @@ def add_custom_vector_basemap(
     return
 
 
-def get_basemap_gdfs_from_vectortiles(ax, target_crs, zoom=14, clip=True):
+def get_basemap_gdfs_from_vectortiles(
+        ax, target_crs, source, zoom=14, clip=True):
     """Download GeoDataFrames from vector tiles.
 
     Uses basisvisualisierung.niedersachsen.de
     """
+    if 'basisvisualisierung.niedersachsen' in source:
+        base_url = (
+            "https://basisvisualisierung.niedersachsen.de/"
+            "services/basiskarte/v4/tiles/{z}/{x}/{y}.pbf"
+        )
+    elif 'vector.openstreetmap.org/shortbread' in source:
+        base_url = (
+            "https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt"
+        )
+        zoom = min(zoom, 14)  # This source is limited to maximum zoom 14
+    else:
+        raise ValueError(f"Unkown vector tile source {source}")
+
     xmin, xmax, ymin, ymax = ax.axis()
 
     west, east, south, north = contextily.plotting._reproj_bb(
@@ -324,11 +385,6 @@ def get_basemap_gdfs_from_vectortiles(ax, target_crs, zoom=14, clip=True):
 
     tiles = list(mercantile.tiles(west, south, east, north, zoom))
 
-    base_url = (
-        "https://basisvisualisierung.niedersachsen.de/"
-        "services/basiskarte/v4/tiles/{z}/{x}/{y}.pbf"
-    )
-
     gdf_list = []
 
     for tile in tiles:
@@ -336,7 +392,7 @@ def get_basemap_gdfs_from_vectortiles(ax, target_crs, zoom=14, clip=True):
         url = base_url.format(z=tile.z, x=tile.x, y=tile.y)
 
         try:
-            response = requests.get(url, timeout=10)
+            response = _session.get(url, timeout=10)
             if response.status_code == 404:
                 continue
 
@@ -377,8 +433,41 @@ def evaluate_vector_style_filter(gdf, filter_expr):
     Recursively evaluate a Mapbox GL filter expression against a GeoDataFrame.
     Returns a boolean mask.
     """
+    def flatten(items):
+        for item in items:
+            if isinstance(item, (list, tuple)):
+                yield from flatten(item)
+            else:
+                yield item
+
     if not isinstance(filter_expr, list) or len(filter_expr) < 2:
         return pd.Series(True, index=gdf.index)
+
+    # Fixes for source openstreetmap:
+    # Example json entry:
+    # "filter": ["in", ["get", "kind"], ["literal", ["farmland", "farmyard"]]]
+    # drop "get" from filter
+    if len(filter_expr[1]) == 2 and filter_expr[1][0] == "get":
+        filter_expr[1] = filter_expr[1][1]
+    elif len(filter_expr[1]) == 2 and filter_expr[1][0] == "has":
+        # "filter": ["!", ["has", "service"]]
+        filter_expr = list(flatten(filter_expr))
+        if filter_expr[0] == "!" and filter_expr[1] == "has":
+            filter_expr = ["!has", filter_expr[2]]
+    try:
+        # drop "literal" from filter
+        if (len(filter_expr) > 2
+            and isinstance(filter_expr[2], list)
+            and len(filter_expr[2]) == 2
+            and filter_expr[2][0] == "literal"
+            ):
+            filter_expr[2] = filter_expr[2][1]
+            # openstreetmaps filters are nested, while
+            # basisvisualisierung.niedersachsen are just flat lists.
+            # Reduce to flat list.
+            filter_expr = list(flatten(filter_expr))
+    except Exception:
+        breakpoint()
 
     op = filter_expr[0]
 
@@ -405,7 +494,10 @@ def evaluate_vector_style_filter(gdf, filter_expr):
             return pd.Series(False, index=gdf.index)
     elif op == "!=":
         col, val = filter_expr[1], filter_expr[2]
-        return gdf[col] != val
+        if col in gdf.columns:
+            return gdf[col] != val
+        else:
+            return pd.Series(True, index=gdf.index)
     elif op == "<":
         col, val = filter_expr[1], filter_expr[2]
         return gdf[col] < val
@@ -477,8 +569,17 @@ def evaluate_style_value(value, zoom, row=None):
 
         return stops[-1][1]
 
-    # Regular
+    # Not list, potentially just regular value
     if not isinstance(value, list):
+        if isinstance(value, str):
+            # RGB color values, e.g. the string 'rgb(238,238,238)'
+            if value.startswith("rgb("):
+                r, g, b = map(int, re.findall(r'\d+', value))
+                value = (r/255, g/255, b/255)
+            elif value.startswith("rgba("):
+                r, g, b, a = map(float, re.findall(r'\d+\.*\d*', value))
+                value = (r/255, g/255, b/255, a)
+
         return value
 
     op = value[0]
