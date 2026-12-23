@@ -5370,6 +5370,11 @@ def calc_pipes_stats(df_pipes_agg, agg_dict):
         df_pipes_agg.loc['Erzeugerleitung', 'capacity'].sum()
         / df_pipes_stat['Sum thermal power consumers [kW]'])
 
+    df_pipes_stat['simultaneity factor [-]'] = (
+        (df_pipes_agg.loc['Erzeugerleitung', 'capacity'].sum()
+         - df_pipes_stat['Sum P_loss [kW]'])
+        / df_pipes_stat['Sum thermal power consumers [kW]'])
+
     df_pipes_stat['DN_mean [-]'] = (
         (df_pipes_agg['length']
          * df_pipes_agg.index.get_level_values('DN')).sum()
