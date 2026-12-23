@@ -162,7 +162,7 @@ import json
 import logging
 import locale
 import warnings
-from joblib import Memory
+# from joblib import Memory
 from packaging.version import parse
 import scipy
 import numpy as np
@@ -178,6 +178,8 @@ import yaml
 import networkx as nx
 import momepy
 import requests
+import requests_cache
+from platformdirs import user_cache_dir
 
 from . import cbc_installer  # local import
 from . import custom_basemaps  # local import
@@ -186,8 +188,9 @@ from . import custom_basemaps  # local import
 logger = logging.getLogger(__name__)  # Create a logger for this module
 
 # Define a memory to be used as a decorator, which enables caching for
-# the most expensive functions like lpagg_run and dhnx_run
-memory = Memory(location='cache', verbose=0)
+# the most expensive functions like lpagg_run and dhnx_run.
+# Disabled, because it did not always work properly
+# memory = Memory(location='cache', verbose=0)
 
 try:
     import fiona
@@ -226,6 +229,9 @@ except ImportError as e:
 try:
     import osmnx as ox
     ox.settings.http_user_agent = "dhnx_addons"
+    ox.settings.use_cache = True
+    ox.settings.cache_folder = os.path.join(user_cache_dir("dhnx_addons"),
+                                            "osmnx")
 except ImportError as e:
     logger.exception(e)
     logger.warning("Optional dependency 'osmnx' can be installed with "
@@ -249,8 +255,13 @@ def setup(log_level='INFO'):
         )
 
     logger.setLevel(level=log_level.upper())  # Logger for this module
-    logging.getLogger('osmnx').setLevel(level=log_level)
     logging.getLogger('dhnx').setLevel(level=log_level)
+    logging.getLogger('dhnx_addons.alkis_downloader').setLevel(level=log_level)
+    logging.getLogger('dhnx_addons.cbc_installer').setLevel(level=log_level)
+    logging.getLogger('dhnx_addons.custom_basemaps').setLevel(level=log_level)
+    logging.getLogger('dhnx_addons.dhnx_lib_pandapipes').setLevel(level=log_level)
+    logging.getLogger('dhnx_addons.elevation').setLevel(level=log_level)
+    logging.getLogger('osmnx').setLevel(level=log_level)
     logging.getLogger('dhnx.optimization.precalc_hydraulic'
                       ).setLevel(level="WARNING")
     logging.getLogger('lpagg').setLevel(level=log_level)
@@ -260,6 +271,7 @@ def setup(log_level='INFO'):
     logging.getLogger('pyomo.core').setLevel(level=log_level)
     logging.getLogger('pyogrio._io').setLevel(level="WARNING")
     logging.getLogger('pandapipes').setLevel(level="WARNING")
+    logging.getLogger('gurobipy').setLevel(level=log_level)
 
     # Loading the pandapipes library modifies global pandas options
     # for printing dataframes. Set them back to the default values
@@ -6914,6 +6926,12 @@ def find_country_code(gdf, country_default='DE'):
     """
     try:
         import geopy
+        requests_cache.install_cache(  # patch geopy's caching
+            os.path.join(user_cache_dir("dhnx_addons"), "geopy"),
+            use_cache_dir=True,
+            expire_after=pd.Timedelta(days=30),
+            allowable_codes=[200,],
+            )
         geolocator = geopy.geocoders.Nominatim(user_agent='dhnx_addons')
         point = gdf.to_crs(4326).union_all().convex_hull.centroid
         location = geolocator.reverse((point.y, point.x)).raw

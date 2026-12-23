@@ -5,7 +5,7 @@ from public sources. Currently only Schleswig-Holstein is supported.
 """
 
 import os
-import requests
+import requests_cache
 import geopandas as gpd
 from shapely.geometry import box
 from urllib.parse import urlparse
@@ -17,10 +17,25 @@ import pandas as pd
 import dhnx_addons
 import logging
 
+from datetime import timedelta
+from platformdirs import user_cache_dir
+
 from . import dhnx_lib_3d
 
 # Define the logging function
 logger = logging.getLogger(__name__)
+
+_session = requests_cache.CachedSession(
+    cache_name=os.path.join(user_cache_dir("dhnx_addons"), "alkis_downloader"),
+    use_cache_dir=True,
+    backend="sqlite",
+    expire_after=timedelta(days=30),
+    allowable_codes=[200,],
+)
+
+_session.headers.update({
+    "User-Agent": "dhnx_addons",
+})
 
 
 class AlkisDownloader:
@@ -133,7 +148,7 @@ class AlkisDownloader:
 
         if not os.path.exists(path):
             logger.info(f"Downloading {dataset_type} overview...")
-            r = requests.get(url)
+            r = _session.get(url)
             r.raise_for_status()
             with open(path, "wb") as f:
                 f.write(r.content)
@@ -182,7 +197,7 @@ class AlkisDownloader:
         logger.info(f"Downloading from {url}...")
 
         try:
-            with requests.get(url, stream=True) as r:
+            with _session.get(url, stream=True) as r:
                 r.raise_for_status()
 
                 filename = self._get_filename_from_response(r, url)

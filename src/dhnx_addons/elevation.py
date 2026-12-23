@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 """Download elevation data for a given geometry."""
+import os
 import logging
 import geopandas as gpd
 import numpy as np
 import shapely
-import requests
+import requests_cache
 import time
+from datetime import timedelta
+from platformdirs import user_cache_dir
 
 from .dhnx_addons import (
     plot_geometries,
@@ -17,6 +20,17 @@ from .dhnx_addons import (
 # Define the logging function
 logger = logging.getLogger(__name__)
 
+_session = requests_cache.CachedSession(
+    cache_name=os.path.join(user_cache_dir("dhnx_addons"), "elevation"),
+    use_cache_dir=True,
+    backend="sqlite",
+    expire_after=timedelta(days=30),
+    allowable_codes=[200,],
+)
+
+_session.headers.update({
+    "User-Agent": "dhnx_addons",
+})
 
 def main():
     """Run tests that also show the usage."""
@@ -85,7 +99,7 @@ def _get_point_elevations(gdf_points, dataset):
             f"https://api.opentopodata.org/v1/{dataset}?locations={coords_str}"
         )
 
-        response = requests.get(url)
+        response = _session.get(url)
         if response.status_code == 200:
             data = response.json()
             batch_elevations = [
