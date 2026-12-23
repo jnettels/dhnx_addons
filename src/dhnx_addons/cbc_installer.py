@@ -37,7 +37,8 @@ class CBCInstaller:
             True if CBC is installed, False otherwise.
         """
         args = {'cbc': ["cbc", "-?"],
-                "gurobi": ["gurobi", "--help"],
+                "gurobi": ["gurobi", "--help"],  # gurobi < 14.0
+                # "gurobi": ["gurobi_cl", "--help"],  # gurobi >= 14.0
                 }
         try:
             if solver == 'cbc':
